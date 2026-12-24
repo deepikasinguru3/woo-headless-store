@@ -1,0 +1,39 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { getOrder } from "@/lib/data/orders";
+import { OrderDetails } from "@/components/OrderDetails";
+
+export const metadata: Metadata = { title: "Order received", robots: { index: false } };
+
+export default function OrderReceivedPage(props: PageProps<"/order-received/[id]">) {
+  return (
+    <Suspense fallback={<div className="h-64 animate-pulse rounded-lg bg-neutral-50" />}>
+      <Content params={props.params} searchParams={props.searchParams} />
+    </Suspense>
+  );
+}
+
+async function Content({ params, searchParams }: Pick<PageProps<"/order-received/[id]">, "params" | "searchParams">) {
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const key = typeof sp.key === "string" ? sp.key : "";
+  const order = await getOrder(Number(id));
+  // The secret key in the link proves this visitor placed the order.
+  if (!order || !key || order.orderKey !== key) notFound();
+
+  return (
+    <div className="mx-auto max-w-2xl">
+      <div className="mb-8 rounded-lg bg-green-50 p-6">
+        <h1 className="text-2xl font-semibold text-green-900">Thank you. Your order has been received.</h1>
+        <p className="mt-2 text-sm text-green-800">
+          Order #{order.id} · we&apos;ll contact you at {order.email} about delivery.
+        </p>
+      </div>
+      <OrderDetails order={order} />
+      <Link href="/shop" className="btn mt-8">
+        Continue shopping
+      </Link>
+    </div>
+  );
+}
