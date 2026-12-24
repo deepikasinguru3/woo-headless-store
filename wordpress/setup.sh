@@ -53,10 +53,10 @@ fi
 
 echo "→ Store settings"
 wp option update woocommerce_store_address "1 Main Street" >/dev/null
-wp option update woocommerce_store_city "San Francisco" >/dev/null
-wp option update woocommerce_store_postcode "94105" >/dev/null
-wp option update woocommerce_default_country "US:CA" >/dev/null
-wp option update woocommerce_currency "USD" >/dev/null
+wp option update woocommerce_store_city "Bengaluru" >/dev/null
+wp option update woocommerce_store_postcode "560001" >/dev/null
+wp option update woocommerce_default_country "IN:KA" >/dev/null
+wp option update woocommerce_currency "INR" >/dev/null
 wp option update woocommerce_manage_stock "yes" >/dev/null
 wp option update woocommerce_enable_guest_checkout "yes" >/dev/null
 wp option update woocommerce_enable_coupons "yes" >/dev/null
@@ -66,10 +66,14 @@ wp wc tool run install_pages --user="$ADMIN_USER" >/dev/null || true
 echo "→ Payment: Cash on delivery (placeholder until a real gateway is added)"
 wp wc payment_gateway update cod --enabled=true --user="$ADMIN_USER" >/dev/null
 
-echo "→ Shipping: flat rate \$5 everywhere"
+echo "→ Payment: Razorpay via the storefront (only offered once Razorpay keys are set in the storefront)"
+wp option update woocommerce_headless_razorpay_settings '{"enabled":"yes","title":"Pay online (UPI, cards, netbanking)"}' --format=json >/dev/null
+wp option update woocommerce_hold_stock_minutes 30 >/dev/null
+
+echo "→ Shipping: flat rate ₹50 everywhere"
 if [ "$(wp wc shipping_zone_method list 0 --user="$ADMIN_USER" --format=count)" = "0" ]; then
   wp wc shipping_zone_method create 0 --method_id=flat_rate --enabled=true \
-    --settings='{"title":"Flat rate","cost":"5.00"}' --user="$ADMIN_USER" >/dev/null
+    --settings='{"title":"Flat rate","cost":"50"}' --user="$ADMIN_USER" >/dev/null
 fi
 
 if [ "$(wp wc product list --user="$ADMIN_USER" --format=count)" = "0" ]; then
@@ -86,11 +90,11 @@ if [ "$(wp wc product list --user="$ADMIN_USER" --format=count)" = "0" ]; then
       --categories="[{\"id\":$5}]" \
       --short_description="$6" --description="<p>$6</p><p>Edit this product in WooCommerce → Products.</p>" >/dev/null
   }
-  simple "Canvas Tote Bag" 24.00 "" 40 "$ACCESSORIES" "Sturdy everyday tote in natural canvas."
-  simple "Leather Wallet" 49.00 39.00 15 "$ACCESSORIES" "Slim bifold wallet in full-grain leather."
-  simple "Ceramic Mug" 18.00 "" 60 "$HOME" "Stoneware mug, 350 ml, dishwasher safe."
-  simple "Linen Cushion Cover" 32.00 "" 3 "$HOME" "Washed linen cover, 45 × 45 cm."
-  simple "Wool Beanie" 28.00 "" 0 "$CLOTHING" "Soft merino beanie. Currently out of stock."
+  simple "Canvas Tote Bag" 799 "" 40 "$ACCESSORIES" "Sturdy everyday tote in natural canvas."
+  simple "Leather Wallet" 1499 1199 15 "$ACCESSORIES" "Slim bifold wallet in full-grain leather."
+  simple "Ceramic Mug" 499 "" 60 "$HOME" "Stoneware mug, 350 ml, dishwasher safe."
+  simple "Linen Cushion Cover" 899 "" 3 "$HOME" "Washed linen cover, 45 × 45 cm."
+  simple "Wool Beanie" 999 "" 0 "$CLOTHING" "Soft merino beanie. Currently out of stock."
 
   echo "→ Variable product (T-shirt with sizes)"
   SIZE_ID=$(wp wc product_attribute create --name="Size" --slug="size" --user="$ADMIN_USER" --porcelain)
@@ -104,7 +108,7 @@ if [ "$(wp wc product list --user="$ADMIN_USER" --format=count)" = "0" ]; then
     --attributes="[{\"id\":$SIZE_ID,\"variation\":true,\"visible\":true,\"options\":[\"S\",\"M\",\"L\",\"XL\"]}]")
   for s in S M L XL; do
     wp wc product_variation create "$TEE" --user="$ADMIN_USER" \
-      --regular_price=29.00 --manage_stock=true --stock_quantity=10 \
+      --regular_price=899 --manage_stock=true --stock_quantity=10 \
       --attributes="[{\"id\":$SIZE_ID,\"option\":\"$s\"}]" >/dev/null
   done
 
@@ -152,7 +156,11 @@ SESSION_SECRET=$(head -c 32 /dev/urandom | base64 | tr -d '=+/\n')
 WOO_WEBHOOK_SECRET=$WEBHOOK_SECRET
 WOO_PAYMENT_METHOD=cod
 WOO_PAYMENT_METHOD_LABEL=Cash on delivery
-NEXT_PUBLIC_STORE_NAME=$STORE_NAME"
+NEXT_PUBLIC_STORE_NAME=$STORE_NAME
+# Razorpay (optional): add your test keys to offer online payment
+RAZORPAY_KEY_ID=
+RAZORPAY_KEY_SECRET=
+RAZORPAY_WEBHOOK_SECRET="
 
 if [ -n "$ENV_FILE" ]; then
   printf '%s\n' "$SETTINGS" > "$ENV_FILE"

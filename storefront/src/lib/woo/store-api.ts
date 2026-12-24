@@ -220,17 +220,18 @@ export const cartApi = {
     mutateCart(token, "/cart/select-shipping-rate", { package_id, rate_id }),
 };
 
-/** Place the order. Payment method defaults to WOO_PAYMENT_METHOD ("cod"). */
+/** Place the order with the given WooCommerce payment method id (e.g. "cod" or "headless_razorpay"). */
 export async function checkout(
   token: string,
   data: { billing_address: BillingAddress; shipping_address: Address; customer_note?: string },
+  paymentMethod: string = config.paymentMethod,
 ): Promise<CheckoutResult> {
   const res = await storeFetch("/checkout", {
     method: "POST",
     cartToken: token,
     body: JSON.stringify({
       ...data,
-      payment_method: config.paymentMethod,
+      payment_method: paymentMethod,
       payment_data: [],
     }),
   });

@@ -37,7 +37,7 @@ const COLORS = [[31, 58, 95], [194, 65, 12], [21, 128, 61], [124, 58, 237], [180
 const img = (n) => ({ id: n, src: `${BASE}/img/${n}.png`, thumbnail: `${BASE}/img/${n}.png`, srcset: "", sizes: "", name: `img${n}`, alt: "" });
 
 // ---- catalog -------------------------------------------------------------
-const currency = { currency_code: "USD", currency_symbol: "$", currency_minor_unit: 2, currency_decimal_separator: ".", currency_thousand_separator: ",", currency_prefix: "$", currency_suffix: "" };
+const currency = { currency_code: "INR", currency_symbol: "₹", currency_minor_unit: 2, currency_decimal_separator: ".", currency_thousand_separator: ",", currency_prefix: "₹", currency_suffix: "" };
 const categories = [
   { id: 10, name: "Clothing", slug: "clothing", description: "Everyday basics.", parent: 0, count: 2, image: img(1) },
   { id: 11, name: "Accessories", slug: "accessories", description: "", parent: 0, count: 2, image: img(2) },
@@ -82,6 +82,8 @@ function toStoreProduct(p) {
 // ---- state ---------------------------------------------------------------
 const carts = new Map(); // token -> cart state
 const orders = [];
+const rzpOrders = new Map();
+const rzpPayments = new Map();
 const customers = [{ id: 2, email: "jane@example.com", username: "jane@example.com", first_name: "Jane", last_name: "Doe", password: "password123", billing: emptyAddr(true), shipping: emptyAddr() }];
 function emptyAddr(withEmail) { const a = { first_name: "", last_name: "", company: "", address_1: "", address_2: "", city: "", state: "", postcode: "", country: "", phone: "" }; return withEmail ? { ...a, email: "" } : a; }
 function newCart() { return { items: [], coupons: [], billing: emptyAddr(true), shipping: emptyAddr(), rate: "flat_rate:1" }; }
@@ -122,6 +124,64 @@ const server = http.createServer(async (req, res) => {
   const q = url.searchParams;
   const body = ["POST", "PUT"].includes(req.method) ? await readBody(req) : {};
   console.log(req.method, p + (url.search || ""));
+
+  // ---- Mock Razorpay (API under /rzp/v1, checkout.js under /rzp/checkout.js) ----
+  if (p.startsWith("/rzp/")) {
+    const RZP_SECRET = process.env.RAZORPAY_KEY_SECRET || "rzp_test_secret";
+    if (p === "/rzp/checkout.js") {
+      res.writeHead(200, { "Content-Type": "application/javascript" });
+      return res.end(`window.Razorpay = function (opts) {
+  const cbs = {};
+  this.on = (ev, cb) => { cbs[ev] = cb; };
+  this.open = () => {
+    const box = document.createElement("div");
+    box.id = "mock-razorpay";
+    box.style = "position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:9999";
+    box.innerHTML = '<div style="background:#fff;padding:24px;border-radius:8px;font:14px sans-serif">' +
+      '<p>Mock Razorpay · ' + opts.name + ' · ' + (opts.amount/100).toFixed(2) + ' ' + opts.currency + '</p>' +
+      '<button id="rzp-success">Pay (success)</button> <button id="rzp-fail">Fail payment</button> <button id="rzp-close">Close</button></div>';
+    document.body.appendChild(box);
+    const done = () => box.remove();
+    box.querySelector("#rzp-success").onclick = async () => {
+      const r = await fetch("${BASE}/rzp/mock-pay?order_id=" + opts.order_id).then((r) => r.json());
+      done(); opts.handler(r);
+    };
+    box.querySelector("#rzp-fail").onclick = () => { cbs["payment.failed"] && cbs["payment.failed"]({ error: { description: "Payment declined by bank (mock)" } }); };
+    box.querySelector("#rzp-close").onclick = () => { done(); opts.modal && opts.modal.ondismiss && opts.modal.ondismiss(); };
+  };
+};`);
+    }
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    if (p === "/rzp/mock-pay") {
+      const order = rzpOrders.get(q.get("order_id"));
+      if (!order) return send(res, 404, { error: { description: "order not found" } });
+      const payId = "pay_" + crypto.randomBytes(7).toString("hex");
+      rzpPayments.set(payId, { id: payId, order_id: order.id, amount: order.amount, currency: order.currency, status: "authorized" });
+      const sig = crypto.createHmac("sha256", RZP_SECRET).update(order.id + "|" + payId).digest("hex");
+      return send(res, 200, { razorpay_order_id: order.id, razorpay_payment_id: payId, razorpay_signature: sig });
+    }
+    const authHeader = req.headers.authorization || "";
+    if (!authHeader.startsWith("Basic ")) return send(res, 401, { error: { description: "Authentication failed" } });
+    if (p === "/rzp/v1/orders" && req.method === "POST") {
+      const id = "order_" + crypto.randomBytes(7).toString("hex");
+      const o = { id, amount: body.amount, currency: body.currency, receipt: body.receipt, notes: body.notes, status: "created" };
+      rzpOrders.set(id, o);
+      return send(res, 200, o);
+    }
+    let m;
+    if ((m = p.match(/^\/rzp\/v1\/payments\/([^/]+)$/))) {
+      const pay = rzpPayments.get(m[1]);
+      return pay ? send(res, 200, pay) : send(res, 400, { error: { description: "The id provided does not exist" } });
+    }
+    if ((m = p.match(/^\/rzp\/v1\/payments\/([^/]+)\/capture$/)) && req.method === "POST") {
+      const pay = rzpPayments.get(m[1]);
+      if (!pay) return send(res, 400, { error: { description: "The id provided does not exist" } });
+      if (body.amount !== pay.amount) return send(res, 400, { error: { description: "Capture amount must be equal to the amount authorized" } });
+      pay.status = "captured";
+      return send(res, 200, pay);
+    }
+    return send(res, 404, { error: { description: "not found" } });
+  }
 
   if (p.startsWith("/img/")) {
     const n = Number(p.match(/\d+/)?.[0] ?? 0) % COLORS.length;
@@ -187,12 +247,14 @@ const server = http.createServer(async (req, res) => {
     if (action === "/select-shipping-rate") { c.rate = body.rate_id; return send(res, 200, cartResponse(c), H); }
     if (action === "/checkout" && req.method === "POST") {
       if (!c.items.length) return err(res, 400, "woocommerce_rest_cart_empty", "Cannot create order from empty cart.");
-      if (body.payment_method !== "cod") return err(res, 400, "woocommerce_rest_checkout_invalid_payment_method", "Invalid payment method.");
+      if (!["cod", "headless_razorpay"].includes(body.payment_method)) return err(res, 400, "woocommerce_rest_checkout_invalid_payment_method", "Invalid payment method.");
+      const online = body.payment_method === "headless_razorpay";
       const summary = cartResponse(c);
       const id = 1000 + orders.length + 1;
       const order = {
-        id, number: String(id), order_key: `wc_order_${crypto.randomBytes(6).toString("hex")}`, status: "processing", currency: "USD", currency_symbol: "&#36;",
-        date_created: new Date().toISOString(), customer_id: 0, payment_method_title: "Cash on delivery",
+        id, number: String(id), order_key: `wc_order_${crypto.randomBytes(6).toString("hex")}`, status: online ? "pending" : "processing", currency: "INR", currency_symbol: "&#8377;",
+        date_created: new Date().toISOString(), customer_id: 0, payment_method: body.payment_method, transaction_id: "", meta_data: [],
+        payment_method_title: online ? "Pay online (UPI, cards, netbanking)" : "Cash on delivery",
         total: (Number(summary.totals.total_price) / 100).toFixed(2), shipping_total: (Number(summary.totals.total_shipping ?? 0) / 100).toFixed(2),
         discount_total: (Number(summary.totals.total_discount) / 100).toFixed(2), total_tax: "0.00",
         billing: body.billing_address, shipping: body.shipping_address, customer_note: body.customer_note,
@@ -201,7 +263,7 @@ const server = http.createServer(async (req, res) => {
       for (const i of c.items) i.product.stock -= i.quantity;
       orders.push(order);
       carts.set(token, newCart());
-      return send(res, 200, { order_id: id, status: "processing", order_key: order.order_key, payment_result: { payment_status: "success", redirect_url: "" } }, H);
+      return send(res, 200, { order_id: id, status: order.status, order_key: order.order_key, payment_result: { payment_status: "success", redirect_url: "" } }, H);
     }
     return err(res, 404, "rest_no_route", "No route was found matching the URL and request method.");
   }
@@ -215,7 +277,15 @@ const server = http.createServer(async (req, res) => {
     if ((m = r.match(/^\/orders\/(\d+)$/))) {
       const o = orders.find((x) => x.id === Number(m[1]));
       if (!o) return err(res, 404, "woocommerce_rest_shop_order_invalid_id", "Invalid ID.");
-      if (req.method === "PUT") Object.assign(o, body);
+      if (req.method === "PUT") {
+        const { meta_data, set_paid, ...rest } = body;
+        Object.assign(o, rest);
+        for (const m of meta_data || []) {
+          const existing = o.meta_data.find((x) => x.key === m.key);
+          if (existing) existing.value = m.value; else o.meta_data.push({ id: o.meta_data.length + 1, ...m });
+        }
+        if (set_paid) { o.status = "processing"; o.date_paid = new Date().toISOString(); }
+      }
       return send(res, 200, restOrder(o));
     }
     if (r === "/customers" && req.method === "POST") {

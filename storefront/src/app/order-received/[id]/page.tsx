@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getOrder } from "@/lib/woo/rest-api";
 import { OrderDetails } from "@/components/OrderDetails";
+import { isAwaitingOnlinePayment } from "@/lib/payments";
 
 export const metadata: Metadata = { title: "Order received", robots: { index: false } };
 
@@ -22,6 +23,21 @@ async function Content({ params, searchParams }: Pick<PageProps<"/order-received
   // The order key in the URL proves this visitor placed the order.
   const order = await getOrder(Number(id)).catch(() => null);
   if (!order || !key || order.order_key !== key) notFound();
+
+  if (isAwaitingOnlinePayment(order)) {
+    return (
+      <div className="mx-auto max-w-2xl">
+        <div className="mb-8 rounded-lg bg-amber-50 p-6">
+          <h1 className="text-2xl font-semibold text-amber-900">Payment pending</h1>
+          <p className="mt-2 text-sm text-amber-800">Order #{order.number} isn&apos;t paid yet. Complete the payment to confirm it.</p>
+          <Link href={`/pay/${order.id}?key=${encodeURIComponent(key)}`} className="btn mt-4">
+            Pay now
+          </Link>
+        </div>
+        <OrderDetails order={order} />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-2xl">

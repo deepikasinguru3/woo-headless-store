@@ -8,6 +8,7 @@ import { clearCartToken, getCartToken, persist } from "@/lib/cart-session";
 import { getSession } from "@/lib/session";
 import type { Address, BillingAddress } from "@/lib/woo/types";
 import type { ActionState } from "./cart";
+import { PAYMENT_METHOD_ID, razorpayEnabled } from "@/lib/razorpay";
 
 const FIELDS = ["first_name", "last_name", "company", "address_1", "address_2", "city", "state", "postcode", "country", "phone"] as const;
 
@@ -51,6 +52,9 @@ export async function placeOrder(_prev: ActionState, formData: FormData): Promis
   const invalid = validate(billing);
   if (invalid) return { error: invalid };
 
+  const online = formData.get("payment_method") === "razorpay";
+  if (online && !razorpayEnabled()) return { error: "Online payment isn't available right now. Choose Cash on delivery." };
+
   const rate = String(formData.get("shipping_rate") ?? "");
   const session = await getSession();
   let result;
@@ -65,7 +69,7 @@ export async function placeOrder(_prev: ActionState, formData: FormData): Promis
       billing_address: billing,
       shipping_address: shipping,
       customer_note: String(formData.get("customer_note") ?? ""),
-    });
+    }, online ? PAYMENT_METHOD_ID : undefined);
   } catch (err) {
     return { error: err instanceof WooError ? err.message : "Could not place your order. Please try again." };
   }
@@ -84,5 +88,7 @@ export async function placeOrder(_prev: ActionState, formData: FormData): Promis
   }
 
   await clearCartToken();
-  redirect(`/order-received/${result.order_id}?key=${encodeURIComponent(result.order_key)}`);
+  const key = encodeURIComponent(result.order_key);
+  // Online payment: the order waits as "Pending payment" until Razorpay confirms.
+  redirect(online ? `/pay/${result.order_id}?key=${key}` : `/order-received/${result.order_id}?key=${key}`);
 }

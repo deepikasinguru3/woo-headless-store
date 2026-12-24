@@ -111,6 +111,10 @@ export function getCustomerOrders(customerId: number, page = 1) {
   });
 }
 
+export function updateOrder(id: number, data: Record<string, unknown>) {
+  return rest<RestOrder>("PUT", `/orders/${id}`, { body: data });
+}
+
 export function assignOrderToCustomer(orderId: number, customerId: number) {
   return rest<RestOrder>("PUT", `/orders/${orderId}`, { body: { customer_id: customerId } });
 }

@@ -1,11 +1,11 @@
 import type { Address, BillingAddress } from "@/lib/woo/types";
 
 const COUNTRIES: [string, string][] = [
+  ["IN", "India"],
   ["US", "United States"],
   ["GB", "United Kingdom"],
   ["CA", "Canada"],
   ["AU", "Australia"],
-  ["IN", "India"],
   ["AE", "United Arab Emirates"],
   ["DE", "Germany"],
   ["FR", "France"],
@@ -53,7 +53,7 @@ export function AddressFields({
       {field("address_1", "Street address", { required: true, className: "col-span-2", autoComplete: "address-line1" })}
       {field("address_2", "Apartment, suite, etc. (optional)", { className: "col-span-2", autoComplete: "address-line2" })}
       {field("city", "City", { required: true, autoComplete: "address-level2" })}
-      {field("state", "State / county code", { autoComplete: "address-level1" })}
+      {field("state", "State code (e.g. KA)", { autoComplete: "address-level1" })}
       {field("postcode", "Postcode / ZIP", { required: true, autoComplete: "postal-code" })}
       <div>
         <label htmlFor={`${prefix}_country`} className="label">
@@ -62,7 +62,7 @@ export function AddressFields({
         <select
           id={`${prefix}_country`}
           name={`${prefix}_country`}
-          defaultValue={defaults?.country || "US"}
+          defaultValue={defaults?.country || "IN"}
           className="input"
           required
         >

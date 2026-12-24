@@ -73,11 +73,25 @@ Sample data: 6 products in 3 categories (a T-shirt with sizes, one on sale, one 
 5. Point the webhooks (WooCommerce → Settings → Advanced → Webhooks) at `https://yourstore.com/api/revalidate`.
 6. Give staff the **Shop Manager** role, not Administrator.
 
-## Phase 2: payments
+## Payments (Razorpay + Cash on delivery)
 
-The checkout currently uses `WOO_PAYMENT_METHOD=cod`. To add Stripe, PayPal or WooPayments:
+Customers choose **Pay online** (UPI, cards, netbanking, wallets via Razorpay) or **Cash on delivery** at checkout.
 
-- Install the gateway plugin and confirm that it supports the **block checkout / Store API**.
-- Collect the payment details in the storefront (for example Stripe Elements), then pass `payment_method` and `payment_data` to `checkout()` in `src/lib/woo/store-api.ts`.
-- Handle `payment_result.redirect_url` for gateways that redirect (3-D Secure, PayPal).
-- The mu-plugin redirects WordPress front-end pages to Next.js. If a gateway needs WooCommerce's own `order-pay` or return pages, exclude those paths in `headless-store.php`.
+How online payment works:
+1. The order is placed in WooCommerce with the *Razorpay (headless storefront)* method and waits as **Pending payment**.
+2. The customer lands on `/pay/<order>` and pays in Razorpay's window.
+3. The storefront checks the payment **on the server**: Razorpay's signature, plus the amount, currency and order fetched from Razorpay's API. It captures the payment if needed, then marks the WooCommerce order paid. That moves it to **Processing**, reduces stock and sends WooCommerce's emails.
+4. A Razorpay **webhook** confirms the order too, in case the customer closes the tab right after paying.
+5. Unpaid orders are cancelled automatically after WooCommerce's *Hold stock* time (set to 30 minutes by `setup.sh`), which releases the stock. A customer can retry payment from the order page until then.
+
+Set up:
+1. Create a Razorpay account. In **Test mode**, go to **Account & Settings → API Keys → Generate Key**.
+2. Add to the storefront settings (`storefront/.env.local` locally, Vercel → Settings → Environment Variables online):
+   `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`
+3. Razorpay → **Webhooks → Add**: URL `https://YOUR-SITE/api/razorpay/webhook`, events `payment.captured` and `order.paid`, and a secret. Put the same secret in `RAZORPAY_WEBHOOK_SECRET`.
+4. In WordPress, **WooCommerce → Settings → Payments**: *Razorpay (headless storefront)* must be enabled. `setup.sh` does this for you.
+5. Test with Razorpay's test cards/UPI, then switch to **live keys** to take real money.
+
+Refunds for online orders are made in the Razorpay dashboard. Then set the WooCommerce order to *Refunded*.
+
+Without Razorpay keys, checkout offers Cash on delivery only.

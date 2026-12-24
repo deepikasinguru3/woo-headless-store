@@ -141,3 +141,66 @@ if ( filter_var( headless_store_setting( 'HEADLESS_ALLOW_LOCAL_WEBHOOKS', false 
 		return $args;
 	}, 10, 2 );
 }
+
+/* -------------------------------------------------------------------------
+ * 4. "Pay online (Razorpay)" payment method for the headless checkout
+ *
+ * The Next.js storefront places the order through the Store API with this
+ * method. The order stays "Pending payment" until the storefront has verified
+ * the Razorpay payment on the server and marks it paid through the REST API
+ * (which moves it to Processing, reduces stock and sends the emails).
+ * Refunds for these orders are made in the Razorpay dashboard.
+ * ---------------------------------------------------------------------- */
+add_filter( 'woocommerce_payment_gateways', function ( $gateways ) {
+	if ( ! class_exists( 'WC_Payment_Gateway' ) ) {
+		return $gateways;
+	}
+	if ( ! class_exists( 'Headless_Store_Razorpay_Gateway' ) ) {
+		class Headless_Store_Razorpay_Gateway extends WC_Payment_Gateway {
+			public function __construct() {
+				$this->id                 = 'headless_razorpay';
+				$this->method_title       = 'Razorpay (headless storefront)';
+				$this->method_description = 'Online payments (UPI, cards, netbanking, wallets) collected by the Next.js storefront with Razorpay Checkout. Orders stay "Pending payment" until the storefront verifies the payment.';
+				$this->has_fields         = false;
+				$this->supports           = array( 'products' );
+				$this->init_form_fields();
+				$this->init_settings();
+				$this->title       = $this->get_option( 'title', 'Pay online (UPI, cards, netbanking)' );
+				$this->description = $this->get_option( 'description', '' );
+				$this->enabled     = $this->get_option( 'enabled', 'no' );
+				add_action( 'woocommerce_update_options_payment_gateways_' . $this->id, array( $this, 'process_admin_options' ) );
+			}
+
+			public function init_form_fields() {
+				$this->form_fields = array(
+					'enabled' => array(
+						'title'   => 'Enable',
+						'type'    => 'checkbox',
+						'label'   => 'Offer online payment through the storefront',
+						'default' => 'no',
+					),
+					'title'   => array(
+						'title'   => 'Title',
+						'type'    => 'text',
+						'default' => 'Pay online (UPI, cards, netbanking)',
+					),
+				);
+			}
+
+			public function process_payment( $order_id ) {
+				$order = wc_get_order( $order_id );
+				$order->update_status( 'pending', 'Awaiting Razorpay payment from the storefront.' );
+				return array( 'result' => 'success', 'redirect' => '' );
+			}
+		}
+	}
+	$gateways[] = 'Headless_Store_Razorpay_Gateway';
+	return $gateways;
+} );
+
+// WooCommerce only auto-cancels unpaid orders made on its own checkout page.
+// Also cancel unpaid storefront (Store API) orders after the "Hold stock" time
+// (WooCommerce → Settings → Products → Inventory), so their stock is released.
+add_filter( 'woocommerce_cancel_unpaid_order', function ( $cancel, $order ) {
+	return $cancel || ( 'store-api' === $order->get_created_via() && 'headless_razorpay' === $order->get_payment_method() );
+}, 10, 2 );

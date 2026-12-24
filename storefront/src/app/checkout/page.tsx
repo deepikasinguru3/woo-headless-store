@@ -6,6 +6,7 @@ import { getSession } from "@/lib/session";
 import { getCustomer } from "@/lib/woo/rest-api";
 import { CheckoutForm } from "@/components/CheckoutForm";
 import { CartTotals } from "@/components/CartSummary";
+import { razorpayEnabled } from "@/lib/razorpay";
 
 export const metadata: Metadata = { title: "Checkout" };
 
@@ -64,6 +65,7 @@ async function CheckoutContent() {
         shippingDefaults={shipping}
         loggedIn={!!session}
         paymentLabel={process.env.WOO_PAYMENT_METHOD_LABEL || "Cash on delivery"}
+        onlinePayment={razorpayEnabled()}
         totals={<CartTotals cart={cart} />}
       />
     </>

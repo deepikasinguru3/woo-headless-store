@@ -173,7 +173,10 @@ export interface RestOrder {
   discount_total: string;
   total_tax: string;
   customer_id: number;
+  payment_method: string;
   payment_method_title: string;
+  transaction_id: string;
+  meta_data?: { id?: number; key: string; value: unknown }[];
   billing: BillingAddress;
   shipping: Address;
   line_items: {

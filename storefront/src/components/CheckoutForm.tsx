@@ -14,6 +14,7 @@ export function CheckoutForm({
   shippingDefaults,
   loggedIn,
   paymentLabel,
+  onlinePayment,
   totals,
 }: {
   cart: Cart;
@@ -21,6 +22,7 @@ export function CheckoutForm({
   shippingDefaults: Partial<Address>;
   loggedIn: boolean;
   paymentLabel: string;
+  onlinePayment: boolean;
   totals: React.ReactNode;
 }) {
   const [addressState, updateAddress, addressPending] = useActionState<ActionState, FormData>(updateCheckoutAddress, {});
@@ -116,10 +118,25 @@ export function CheckoutForm({
 
         {totals}
 
-        <div className="rounded-md bg-neutral-50 p-3 text-sm text-neutral-700">
-          Payment: <strong>{paymentLabel}</strong>
-          <p className="mt-1 text-xs text-neutral-500">Online payment will be added in a later phase.</p>
-        </div>
+        <fieldset className="space-y-2">
+          <legend className="mb-1 text-sm font-medium">Payment</legend>
+          {onlinePayment && (
+            <label className="flex cursor-pointer items-start gap-2 rounded-md border border-neutral-200 p-3 text-sm has-[:checked]:border-brand">
+              <input type="radio" name="payment_method" value="razorpay" defaultChecked className="mt-0.5" />
+              <span>
+                <strong>Pay online</strong>
+                <span className="block text-xs text-neutral-500">UPI, cards, netbanking and wallets, secured by Razorpay</span>
+              </span>
+            </label>
+          )}
+          <label className="flex cursor-pointer items-start gap-2 rounded-md border border-neutral-200 p-3 text-sm has-[:checked]:border-brand">
+            <input type="radio" name="payment_method" value="cod" defaultChecked={!onlinePayment} className="mt-0.5" />
+            <span>
+              <strong>{paymentLabel}</strong>
+              <span className="block text-xs text-neutral-500">Pay when your order arrives</span>
+            </span>
+          </label>
+        </fieldset>
 
         <FormMessage state={orderState} />
         <SubmitButton className="btn w-full" pendingText="Placing order…" pending={orderPending || addressPending} name="intent" value="order">
