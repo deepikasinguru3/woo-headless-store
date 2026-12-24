@@ -37,6 +37,11 @@ export class WooError extends Error {
 
 const base = () => `${config.wordpressUrl}/wp-json/wc/store/v1`;
 
+/** False until WORDPRESS_URL is set (e.g. a first Vercel deploy before WordPress is online). */
+export function hasWordPress() {
+  return Boolean(process.env.WORDPRESS_URL);
+}
+
 async function storeFetch(
   path: string,
   init: RequestInit & { cartToken?: string } = {},
@@ -101,6 +106,7 @@ export async function getProducts(query: ProductQuery = {}): Promise<Paginated<P
   "use cache";
   cacheLife("hours");
   cacheTag("products");
+  if (!hasWordPress()) return { items: [], total: 0, totalPages: 1 };
 
   const sort = SORTS[query.sort ?? "latest"] ?? SORTS.latest;
   const params = new URLSearchParams({
@@ -127,6 +133,7 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
   "use cache";
   cacheLife("hours");
   cacheTag("products", `product:${slug}`);
+  if (!hasWordPress()) return null;
 
   const res = await storeFetch(`/products?slug=${encodeURIComponent(slug)}`);
   const items = (await res.json()) as Product[];
@@ -137,6 +144,7 @@ export async function getCategories(): Promise<Category[]> {
   "use cache";
   cacheLife("hours");
   cacheTag("categories");
+  if (!hasWordPress()) return [];
 
   const res = await storeFetch(`/products/categories?per_page=100&hide_empty=true`);
   const all = (await res.json()) as Category[];

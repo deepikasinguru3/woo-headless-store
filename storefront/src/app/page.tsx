@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { getCategories, getProducts } from "@/lib/woo/store-api";
+import { getCategories, getProducts, hasWordPress } from "@/lib/woo/store-api";
 import { ProductGrid } from "@/components/ProductCard";
 import { decodeEntities } from "@/lib/format";
 
@@ -10,6 +10,18 @@ export default async function HomePage() {
     getProducts({ perPage: 4, onSale: true }),
     getCategories(),
   ]);
+
+  if (!hasWordPress()) {
+    return (
+      <div className="mx-auto max-w-xl py-20 text-center">
+        <h1 className="text-3xl font-semibold">Store coming soon</h1>
+        <p className="mt-3 text-neutral-600">
+          The storefront is deployed but not connected to WordPress yet. Set WORDPRESS_URL and the WooCommerce
+          keys in the hosting settings (Vercel → Settings → Environment Variables), then redeploy.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-16">
