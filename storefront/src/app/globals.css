@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --color-brand: #1f3a5f;
+  --color-brand-dark: #142740;
+  --color-accent: #c2410c;
+}
+
+body {
+  @apply bg-white text-neutral-900 antialiased;
+}
+
+.input {
+  @apply w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20;
+}
+
+.label {
+  @apply mb-1 block text-sm font-medium text-neutral-700;
+}
+
+.btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-md bg-brand px-5 py-2.5 text-sm font-medium text-white transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60;
+}
+
+.btn-secondary {
+  @apply inline-flex items-center justify-center gap-2 rounded-md border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-800 transition hover:bg-neutral-50 disabled:opacity-60;
+}
+
+/* WooCommerce product descriptions are HTML */
+.prose-woo p { @apply mb-3 leading-relaxed; }
+.prose-woo ul { @apply mb-3 list-disc pl-5; }
+.prose-woo ol { @apply mb-3 list-decimal pl-5; }
+.prose-woo h2, .prose-woo h3 { @apply mb-2 mt-4 font-semibold; }
+.prose-woo a { @apply text-brand underline; }
